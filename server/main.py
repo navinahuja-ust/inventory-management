@@ -2,6 +2,9 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from typing import List, Optional
 from pydantic import BaseModel
+from uuid import uuid4
+from datetime import datetime, timedelta
+import mock_data
 from mock_data import inventory_items, orders, demand_forecasts, backlog_items, spending_summary, monthly_spending, category_spending, recent_transactions, purchase_orders
 
 app = FastAPI(title="Factory Inventory Management System")
@@ -119,6 +122,24 @@ class CreatePurchaseOrderRequest(BaseModel):
     unit_cost: float
     expected_delivery_date: str
     notes: Optional[str] = None
+
+class RestockingOrder(BaseModel):
+    id: str
+    order_number: str
+    customer: str = "Internal Restocking"
+    items: List[dict]  # {sku, name, quantity, unit_price}
+    total_value: float
+    status: str = "Submitted"
+    order_date: str
+    lead_time_days: int
+    expected_delivery: str
+    warehouse: Optional[str] = None
+
+class CreateRestockingOrderRequest(BaseModel):
+    items: List[dict]
+    total_value: float
+    lead_time_days: int
+    warehouse: Optional[str] = None
 
 # API endpoints
 @app.get("/")
@@ -303,6 +324,89 @@ def get_monthly_trends():
     result = list(months.values())
     result.sort(key=lambda x: x['month'])
     return result
+
+@app.post("/api/restocking-orders", response_model=RestockingOrder)
+def create_restocking_order(request: CreateRestockingOrderRequest):
+    """Submit a restocking order from the Restocking tab"""
+    now = datetime.utcnow()
+    # Use sequential numbering based on existing count to keep order numbers readable
+    order_num = len(mock_data.restocking_orders) + 1
+    expected_delivery = (now + timedelta(days=request.lead_time_days)).strftime("%Y-%m-%dT%H:%M:%S")
+
+    order = RestockingOrder(
+        id=str(uuid4()),
+        order_number=f"RST-{now.strftime('%Y%m%d')}-{order_num:03d}",
+        items=request.items,
+        total_value=request.total_value,
+        lead_time_days=request.lead_time_days,
+        order_date=now.strftime("%Y-%m-%dT%H:%M:%S"),
+        expected_delivery=expected_delivery,
+        warehouse=request.warehouse,
+    )
+    mock_data.restocking_orders.append(order.model_dump())
+    return order
+
+@app.get("/api/restocking-orders", response_model=List[RestockingOrder])
+def get_restocking_orders():
+    """Get all submitted restocking orders"""
+    return mock_data.restocking_orders
+
+# In-memory task store (seeded with a default task so the list isn't empty)
+_tasks_store: List[dict] = [
+    {
+        "id": "task-1",
+        "title": "Review Q4 inventory levels",
+        "priority": "high",
+        "dueDate": "2025-10-08",
+        "status": "pending",
+    }
+]
+
+class Task(BaseModel):
+    id: str
+    title: str
+    priority: str
+    dueDate: str
+    status: str
+
+class CreateTaskRequest(BaseModel):
+    title: str
+    priority: str = "medium"
+    dueDate: str = ""
+    status: str = "pending"
+
+@app.get("/api/tasks", response_model=List[Task])
+def get_tasks():
+    return _tasks_store
+
+@app.post("/api/tasks", response_model=Task)
+def create_task(request: CreateTaskRequest):
+    task = Task(
+        id=str(uuid4()),
+        title=request.title,
+        priority=request.priority,
+        dueDate=request.dueDate,
+        status=request.status,
+    )
+    _tasks_store.append(task.model_dump())
+    return task
+
+@app.delete("/api/tasks/{task_id}")
+def delete_task(task_id: str):
+    global _tasks_store
+    task = next((t for t in _tasks_store if t["id"] == task_id), None)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    _tasks_store = [t for t in _tasks_store if t["id"] != task_id]
+    return {"deleted": task_id}
+
+@app.patch("/api/tasks/{task_id}", response_model=Task)
+def toggle_task(task_id: str):
+    task = next((t for t in _tasks_store if t["id"] == task_id), None)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    task["status"] = "completed" if task["status"] == "pending" else "pending"
+    return task
 
 if __name__ == "__main__":
     import uvicorn

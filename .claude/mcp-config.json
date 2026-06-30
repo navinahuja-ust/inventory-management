@@ -1,15 +1,23 @@
 {
   "mcpServers": {
     "playwright": {
-      "command": "npx",
+      "command": "/home/ahujn/nodeenv/bin/npx",
       "args": [
-        "@playwright/mcp@latest"
-      ]
+        "-y",
+        "@playwright/mcp@latest",
+        "--executable-path",
+        "/home/ahujn/.cache/ms-playwright/chromium-1226/chrome-linux64/chrome-wrapper.sh"
+      ],
+      "env": {
+        "PATH": "/home/ahujn/nodeenv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "PLAYWRIGHT_BROWSERS_PATH": "/home/ahujn/.cache/ms-playwright"
+      }
     },
     "github": {
-      "command": "npx",
+      "command": "/home/ahujn/nodeenv/bin/npx",
       "args": ["-y", "@modelcontextprotocol/server-github"],
       "env": {
+        "PATH": "/home/ahujn/nodeenv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
         "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_PERSONAL_ACCESS_TOKEN}"
       }
     }
