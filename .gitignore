@@ -50,6 +50,9 @@ logs/
 
 # Playwright MCP artifacts
 .playwright-mcp/
+*.png
+*.jpeg
+*.jpg
 
 # Environment variables
 .env
